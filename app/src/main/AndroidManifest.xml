@@ -147,7 +147,8 @@
         <activity
             android:name=".ConversationActivity"
             android:configChanges="orientation|keyboardHidden|screenSize"
-            android:launchMode="standard">
+            android:launchMode="standard"
+            android:windowSoftInputMode="adjustResize">
             <meta-data
                 android:name="android.support.PARENT_ACTIVITY"
                 android:value="com.bruhascended.organiso.MainActivity" />
@@ -220,7 +221,8 @@
             android:name=".NewConversationActivity"
             android:enabled="true"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SENDTO" />
