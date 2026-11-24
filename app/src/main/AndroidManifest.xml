@@ -11,7 +11,9 @@
     </queries>
 
     <!-- SMS functionality requires telephony; do not advertise support for devices without it. -->
-    <uses-feature android:name="android.hardware.telephony" android:required="true" />
+    <!-- Optional so Play doesn't restrict availability; StartActivity explains when a device
+         can't hold the SMS role. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />

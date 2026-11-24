@@ -98,8 +98,9 @@ class StartActivity : BaseActivity() {
         }
 
         // set default sim card slot if dual sim
-        val sm = getSystemService(TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
+        // Null on devices without telephony, which can install the app now that it's optional.
+        val sm = getSystemService(TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+        if (sm != null && ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
             == PackageManager.PERMISSION_GRANTED
         ) {
             val activeSubscriptions = sm.activeSubscriptionInfoList.orEmpty()
@@ -116,8 +117,25 @@ class StartActivity : BaseActivity() {
         continueSetup()
     }
 
+    /** Telephony is an optional feature, so devices without SMS can install the app. */
+    private fun canBeSmsApp(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            getSystemService(android.app.role.RoleManager::class.java)
+                ?.isRoleAvailable(android.app.role.RoleManager.ROLE_SMS) == true
+        } else {
+            packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+        }
+
     private fun continueSetup() {
         when {
+            !canBeSmsApp() -> {
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.sms_unsupported_title)
+                    .setMessage(R.string.sms_unsupported_message)
+                    .setCancelable(false)
+                    .setPositiveButton(R.string.exit) { _, _ -> finish() }
+                    .show()
+            }
             !isDefaultSmsApp() -> {
                 requestDefaultApp(onDefaultAppResult)
             }

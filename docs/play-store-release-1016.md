@@ -51,11 +51,27 @@ On a OnePlus Nord 6 (Android 16, Airtel):
   when the network failed. The Airtel MMS connection (APN airtelmms.com) never left
   CONNECTING, so end-to-end MMS delivery is unconfirmed.
 
+## 1017: telephony made optional
+
+Play Console refused to send 1016 for review: "Required hardware feature declarations are
+restricting your app's availability", because of `android.hardware.telephony`. The
+manifest declared it `required="true"`. 1017 changes that to `required="false"`.
+
+Devices without SMS can now install the app. On them, `StartActivity` checks whether the
+SMS role is available and, if not, explains that the device can't send or receive SMS,
+with Exit, instead of repeating the default-SMS prompt. The dual-SIM lookup in the same
+activity no longer assumes a `SubscriptionManager` exists.
+
+A regression run of 1017 on the Android 16 emulator passed setup, receiving, sending to
+DELIVERED, and the system SMS store, with no crashes. The demo video was recorded on 1016;
+the SMS flows it shows are unchanged in 1017.
+
 ## Upload
 
-Replace bundle 1013 in the production draft with
-`app/build/outputs/bundle/release/organiso-1.2-1016-play.aab`. It is signed with the
-upload key; the SHA-256 matches `upload_cert.der`.
+The production release uses
+`app/build/outputs/bundle/release/organiso-1.2-1017-play.aab` (versionCode 1017), replacing
+1016, which was uploaded but never sent for review. It is signed with the upload key; the
+SHA-256 matches `upload_cert.der`.
 
 After a rejection, Play will not send API commits for review automatically. Commit
 the edit with `changesNotSentForReview=true`, then press **Send for review** in
@@ -93,9 +109,9 @@ Suggested review instructions:
 
 Demonstration video:
 `~/Downloads/Organiso-Play-SMS-Demo-1016/Organiso-Default-SMS-Handler-Demo-1016.mp4`
-(145.9 s). It uses synthetic messages on a freshly wiped emulator. Host it at a
-reviewer-accessible URL, such as unlisted YouTube or a Drive link with "anyone with the
-link", and paste the URL into the declaration.
+(145.9 s). It uses synthetic messages on a freshly wiped emulator. It is hosted on
+YouTube at https://www.youtube.com/watch?v=ZeQMW0xJgCU (also https://youtube.com/shorts/ZeQMW0xJgCU).
+YouTube's oEmbed endpoint returns it without signing in.
 
 The Foreground service declaration and video from 1015 are unchanged. 1016 does not
 alter either foreground service.
