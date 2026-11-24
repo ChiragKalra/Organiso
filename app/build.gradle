@@ -64,6 +64,20 @@ android {
     }
 }
 
+// android-smsmms 5.2.5 creates PendingIntents without a mutability flag, which crashes
+// SMS/MMS sending on Android 12+. Route its calls through SafePendingIntent instead.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.instrumentation.transformClassesWith(
+            com.bruhascended.build.PendingIntentFlagsFactory,
+            com.android.build.api.instrumentation.InstrumentationScope.ALL
+        ) {}
+        variant.instrumentation.setAsmFramesComputationMode(
+            com.android.build.api.instrumentation.FramesComputationMode.COPY_FRAMES
+        )
+    }
+}
+
 // Built-in Kotlin (AGP 9): jvmTarget defaults to compileOptions.targetCompatibility.
 kotlin {
     compilerOptions {
