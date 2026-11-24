@@ -68,14 +68,14 @@ class StartActivity : BaseActivity() {
         R.string.done
     )
 
+    // Organiso only uses SMS permissions as the default SMS app, so declining the role
+    // explains why it is needed instead of requesting SMS permissions directly.
     private val onDefaultAppResult = registerForActivityResult(StartActivityForResult()) {
-        if (PackageManager.PERMISSION_DENIED in
-            Array(ARR_PERMS.size) { ActivityCompat.checkSelfPermission(this, ARR_PERMS[it]) }
-        ) {
-            ActivityCompat.requestPermissions(this, ARR_PERMS, 0)
-        } else {
-            acceptTnc()
-        }
+        if (isDefaultSmsApp()) continueSetup() else showDefaultSmsRequired()
+    }
+
+    private val onSettingsResult = registerForActivityResult(StartActivityForResult()) {
+        continueSetup()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +113,10 @@ class StartActivity : BaseActivity() {
             }
         }
 
+        continueSetup()
+    }
+
+    private fun continueSetup() {
         when {
             !isDefaultSmsApp() -> {
                 requestDefaultApp(onDefaultAppResult)
@@ -140,12 +144,45 @@ class StartActivity : BaseActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (grantResults.contains(PackageManager.PERMISSION_DENIED)) {
-            finish()
-            return
+        if (grantResults.isEmpty() || grantResults.contains(PackageManager.PERMISSION_DENIED)) {
+            showSetupRequirement(
+                R.string.contacts_required_title,
+                R.string.contacts_required_message,
+                Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null)
+                )
+            )
         } else {
             acceptTnc()
         }
+    }
+
+    private fun showDefaultSmsRequired() = showSetupRequirement(
+        R.string.default_sms_required_title,
+        R.string.default_sms_required_message,
+        Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+    )
+
+    /**
+     * Explains a setup requirement and lets the user retry, fix it in Settings (needed once
+     * Android stops showing the request after repeated refusals) or leave.
+     */
+    private fun showSetupRequirement(title: Int, message: Int, settingsIntent: Intent) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setCancelable(false)
+            .setPositiveButton(R.string.try_again) { _, _ -> continueSetup() }
+            .setNeutralButton(R.string.settings) { _, _ ->
+                try {
+                    onSettingsResult.launch(settingsIntent)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    continueSetup()
+                }
+            }
+            .setNegativeButton(R.string.exit) { _, _ -> finish() }
+            .show()
     }
 
     private fun acceptTnc() {

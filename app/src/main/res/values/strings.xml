@@ -19,6 +19,14 @@
     <string name="ok">OK</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
+    <string name="try_again">Try again</string>
+    <string name="exit">Exit</string>
+
+    <!-- Setup requirements -->
+    <string name="default_sms_required_title">Set Organiso as your SMS app</string>
+    <string name="default_sms_required_message">Organiso is an SMS app. To receive, send and organise your messages, Android requires it to be your default SMS app. Your messages are processed on your device.\n\nTap Try again and choose Organiso, or pick it in Settings under Default apps, then SMS app.</string>
+    <string name="contacts_required_title">Allow access to contacts</string>
+    <string name="contacts_required_message">Organiso uses your contacts to show names in conversations and to sort messages from people you know. Tap Try again to allow access, or allow Contacts in Settings.</string>
     <string name="search">Search</string>
     <string name="schedule">Schedule</string>
     <string name="report">Report</string>
