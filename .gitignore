@@ -14,3 +14,4 @@ gradlew.bat
 /client_secret_*.json
 /.DS_Store
 **/__pycache__/
+/docs/play-store-release-*.md
