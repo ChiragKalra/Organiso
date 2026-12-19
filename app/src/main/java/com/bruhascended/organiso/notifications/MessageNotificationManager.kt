@@ -56,7 +56,40 @@ class MessageNotificationManager(
     private val mContext: Context
 ) {
 
-    private val defaultGroup = "MESSAGE_GROUP"
+    companion object {
+        // Up to 1018, message notifications carried this group key and the app posted a summary
+        // of its own.
+        private const val LEGACY_GROUP = "MESSAGE_GROUP"
+
+        /**
+         * Message notifications are posted ungrouped so Android bundles them itself. Android 16
+         * groups an app's notifications on its own, and an app-posted summary then competes with
+         * that bundle: once the messages it summarised are gone, Android turns the summary into
+         * an ordinary notification, which showed up as a stray "Organiso" row beside the real
+         * ones.
+         *
+         * Versions up to 1018 posted such a summary. This removes one left over from before an
+         * update. Cancelling a live summary also cancels everything grouped under it, so while
+         * Android still treats it as a summary it is kept until no message notifications remain
+         * under it. Once Android has already turned it into an ordinary notification (the
+         * summary flag is gone) it is only a stray row and goes at once. [removed] names a
+         * notification the system hasn't dropped yet, since cancel() is asynchronous.
+         */
+        fun removeLegacySummary(context: Context, removed: Int? = null) {
+            val manager = context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            val active = manager.activeNotifications
+            val summary = active.firstOrNull { it.id == NOTIFICATION_ID_GROUP } ?: return
+            val stillSummary =
+                summary.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0
+            val stillGrouped = active.any {
+                it.id != NOTIFICATION_ID_GROUP && it.id != removed &&
+                    it.notification.group == LEGACY_GROUP
+            }
+            if (!stillSummary || !stillGrouped) {
+                NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_GROUP)
+            }
+        }
+    }
 
     private val cm = ContactsManager(mContext)
     private val onm = OtpNotificationManager(mContext)
@@ -127,28 +160,6 @@ class MessageNotificationManager(
         return IconCompat.createWithBitmap(finalDrawable.toBitmap())
     }
 
-    private fun showSummaryNotification() {
-        val mNM = mContext.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        var active = 0
-        mNM.activeNotifications.forEach {
-            if (!it.notification.extras.getBoolean(EXTRA_IS_OTP, false)) active++
-        }
-        if (active < 3) return
-        if (ContextCompat.checkSelfPermission(mContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        notificationManager.notify(
-            NOTIFICATION_ID_GROUP,
-            Builder(mContext, "0")
-                .setColorized(true)
-                .setColor(mContext.getColor(R.color.colorAccent))
-                .setSmallIcon(R.drawable.message)
-                .setAutoCancel(true)
-                .setGroup(defaultGroup)
-                .setGroupSummary(true)
-                .setNotificationSilent()
-                .build()
-        )
-    }
-
     fun sendSmsNotification(pair: Pair<Message, Conversation>) {
         val conversation: Conversation = pair.second
         val message: Message = pair.first
@@ -192,7 +203,8 @@ class MessageNotificationManager(
             mContext, conversation.id,
             Intent(mContext, NotificationActionReceiver::class.java)
                 .setAction(ACTION_CANCEL)
-                .putExtra(EXTRA_NUMBER, conversation.number),
+                .putExtra(EXTRA_NUMBER, conversation.number)
+                .putExtra(EXTRA_NOTIFICATION_ID, conversation.id),
             PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -277,7 +289,6 @@ class MessageNotificationManager(
         val context = mContext
         val notification = Builder(mContext, conversation.label.toString())
             .setCategory(CATEGORY_MESSAGE)
-            .setGroup(defaultGroup)
             .setColorized(true)
             .setColor(mContext.getColor(R.color.colorAccent))
             .setSmallIcon(R.drawable.message)
@@ -307,6 +318,6 @@ class MessageNotificationManager(
         if (ContextCompat.checkSelfPermission(mContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             notificationManager.notify(conversation.id, notification.build())
         }
-        showSummaryNotification()
+        removeLegacySummary(mContext)
     }
 }

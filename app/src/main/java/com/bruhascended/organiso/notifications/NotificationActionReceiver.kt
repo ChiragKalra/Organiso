@@ -1,6 +1,5 @@
 package com.bruhascended.organiso.notifications
 
-import android.app.NotificationManager
 import android.content.*
 import android.os.Handler
 import android.os.Looper
@@ -38,17 +37,6 @@ import kotlin.math.abs
 class NotificationActionReceiver : BroadcastReceiver() {
 
     companion object {
-        private fun Context.hideSummaryNotification() {
-            val mNM = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            var active = 0
-            mNM.activeNotifications.forEach {
-                if (!it.notification.extras.getBoolean(EXTRA_IS_OTP, false)) active++
-            }
-            if (active == 1) {
-                NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID_GROUP)
-            }
-        }
-
         fun Context.cancelNotification(sender: String, id: Int?) {
             NotificationManagerCompat.from(this).cancel(id!!)
             sendBroadcast(
@@ -56,7 +44,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 .setAction(ACTION_CANCEL)
                 .putExtra(EXTRA_NUMBER, sender)
             )
-            hideSummaryNotification()
+            MessageNotificationManager.removeLegacySummary(this, removed = id)
         }
     }
 
@@ -76,6 +64,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     }
                     close()
                 }
+                // Swiping a message notification away lands here with its id.
+                val id = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
+                if (id != -1) MessageNotificationManager.removeLegacySummary(mContext, removed = id)
             }
             ACTION_COPY -> {
                 val otp = intent.getStringExtra(EXTRA_OTP) ?: return

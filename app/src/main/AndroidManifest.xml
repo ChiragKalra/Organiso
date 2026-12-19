@@ -4,12 +4,24 @@
     tools:ignore="PermissionImpliesUnsupportedChromeOsHardware"
     package="com.bruhascended.organiso">
 
-    <!-- SMS functionality requires telephony; do not advertise support for devices without it. -->
-    <uses-feature android:name="android.hardware.telephony" android:required="true" />
+    <queries>
+        <intent>
+            <action android:name="android.provider.Telephony.SMS_DELIVER" />
+        </intent>
+    </queries>
+
+    <!-- Optional so Play doesn't restrict availability; StartActivity explains when a device
+         can't hold the SMS role. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- The app runs no foreground services. WorkManager adds this permission for
+         setForeground(), which no worker calls; removing it keeps Play's foreground
+         service declaration out of scope. -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE"
+        tools:node="remove" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.SMS" />
@@ -20,22 +32,20 @@
     <uses-permission android:name="android.permission.RECEIVE_MMS" />
     <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:allowBackup="true"
         android:fullBackupContent="false"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@style/LightTheme">
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.bruhascended.organiso.fileProvider"
+            android:authorities="${applicationId}.fileProvider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
@@ -88,19 +98,9 @@
 
         <service android:name="com.android.mms.transaction.TransactionService" />
         <service
-            android:name=".services.OtpDeleteService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-        <service
             android:name=".services.SMSReceiverService"
             android:enabled="true"
             android:exported="false" />
-        <service
-            android:name=".services.PersonalMoveService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
         <service
             android:name=".services.SenderService"
             android:enabled="true"
@@ -142,7 +142,8 @@
         <activity
             android:name=".ConversationActivity"
             android:configChanges="orientation|keyboardHidden|screenSize"
-            android:launchMode="standard">
+            android:launchMode="standard"
+            android:windowSoftInputMode="adjustResize">
             <meta-data
                 android:name="android.support.PARENT_ACTIVITY"
                 android:value="com.bruhascended.organiso.MainActivity" />
@@ -176,7 +177,7 @@
             android:alwaysRetainTaskState="true"
             android:clearTaskOnLaunch="true"
             android:configChanges="orientation|screenSize"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:launchMode="singleTask"
             android:windowSoftInputMode="stateAlwaysHidden" />
         <activity
@@ -215,7 +216,8 @@
             android:name=".NewConversationActivity"
             android:enabled="true"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SENDTO" />

@@ -2,7 +2,6 @@ package com.bruhascended.organiso.settings
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.telephony.SubscriptionManager
@@ -15,8 +14,8 @@ import com.bruhascended.core.constants.PREF_ALTERNATE_SIM
 import com.bruhascended.core.constants.PREF_CONTACTS_ONLY
 import com.bruhascended.core.constants.PREF_DELETE_OTP
 import com.bruhascended.organiso.R
-import com.bruhascended.organiso.services.OtpDeleteService
-import com.bruhascended.organiso.services.PersonalMoveService
+import com.bruhascended.organiso.services.DeleteOldOtpsWork
+import com.bruhascended.organiso.services.PersonalMoveWork
 
 /*
                     Copyright 2020 Chirag Kalra
@@ -51,8 +50,8 @@ class MessagesFragment : PreferenceFragmentCompat() {
             if (v == true) {
                 AlertDialog.Builder(mContext)
                     .setTitle(getString(R.string.delete_all_otps_query))
-                    .setPositiveButton(mContext.getString(R.string.ok)) { d, _ ->
-                        mContext.startForegroundService(Intent(mContext, OtpDeleteService::class.java))
+                    .setPositiveButton(mContext.getString(com.klinker.android.send_message.R.string.ok)) { d, _ ->
+                        DeleteOldOtpsWork.enqueue(mContext)
                         d.dismiss()
                     }.setNegativeButton(mContext.getString(R.string.cancel)) { d, _ ->
                         d.dismiss()
@@ -63,7 +62,7 @@ class MessagesFragment : PreferenceFragmentCompat() {
 
         contactsOnlyPref.setOnPreferenceChangeListener { _, v ->
             if (v == true) {
-                mContext.startForegroundService(Intent(mContext, PersonalMoveService::class.java))
+                PersonalMoveWork.enqueue(mContext)
             }
             true
         }
