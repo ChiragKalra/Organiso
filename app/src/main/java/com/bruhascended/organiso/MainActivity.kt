@@ -1,5 +1,6 @@
 package com.bruhascended.organiso
 
+import com.bruhascended.organiso.notifications.MessageNotificationManager
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -173,6 +174,8 @@ class MainActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Clear a stray summary notification left by 1018 or earlier.
+        MessageNotificationManager.removeLegacySummary(this)
 
         // set up activity
         setPrefTheme()

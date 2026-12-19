@@ -57,60 +57,37 @@ class MessageNotificationManager(
 ) {
 
     companion object {
-        private const val GROUP = "MESSAGE_GROUP"
-
-        /** Message notifications needed before they are first collapsed under a summary. */
-        private const val SUMMARY_MIN_MESSAGES = 3
+        // Up to 1018, message notifications carried this group key and the app posted a summary
+        // of its own.
+        private const val LEGACY_GROUP = "MESSAGE_GROUP"
 
         /**
-         * Keeps the group summary in step with the message notifications under it.
+         * Message notifications are posted ungrouped so Android bundles them itself. Android 16
+         * groups an app's notifications on its own, and an app-posted summary then competes with
+         * that bundle: once the messages it summarised are gone, Android turns the summary into
+         * an ordinary notification, which showed up as a stray "Organiso" row beside the real
+         * ones.
          *
-         * Android shows a summary with nothing under it as a blank "Organiso" notification, so
-         * the summary is removed once the last message notification is gone. Never sooner:
-         * cancelling a summary makes Android cancel every notification under it as well.
-         * Call this after every message notification is posted or cancelled. [added] and
-         * [removed] name a notification the system hasn't listed or dropped yet, because
-         * notify() and cancel() are asynchronous.
+         * Versions up to 1018 posted such a summary. This removes one left over from before an
+         * update. Cancelling a live summary also cancels everything grouped under it, so while
+         * Android still treats it as a summary it is kept until no message notifications remain
+         * under it. Once Android has already turned it into an ordinary notification (the
+         * summary flag is gone) it is only a stray row and goes at once. [removed] names a
+         * notification the system hasn't dropped yet, since cancel() is asynchronous.
          */
-        fun syncSummary(context: Context, added: Int? = null, removed: Int? = null) {
+        fun removeLegacySummary(context: Context, removed: Int? = null) {
             val manager = context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             val active = manager.activeNotifications
-            // Only real message notifications: not this summary, the system's own auto-group
-            // summary, or OTP cards (which are never grouped).
-            val ids = active
-                .filter { it.id != NOTIFICATION_ID_GROUP && it.notification.group == GROUP }
-                .mapTo(HashSet()) { it.id }
-            added?.let { ids.add(it) }
-            removed?.let { ids.remove(it) }
-
-            val notifications = NotificationManagerCompat.from(context)
-            if (ids.isEmpty()) {
-                notifications.cancel(NOTIFICATION_ID_GROUP)
-                return
+            val summary = active.firstOrNull { it.id == NOTIFICATION_ID_GROUP } ?: return
+            val stillSummary =
+                summary.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0
+            val stillGrouped = active.any {
+                it.id != NOTIFICATION_ID_GROUP && it.id != removed &&
+                    it.notification.group == LEGACY_GROUP
             }
-            // Start a summary at SUMMARY_MIN_MESSAGES; once there is one, keep its count current.
-            if (ids.size < SUMMARY_MIN_MESSAGES && active.none { it.id == NOTIFICATION_ID_GROUP }) return
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) return
-            notifications.notify(
-                NOTIFICATION_ID_GROUP,
-                Builder(context, "0")
-                    .setColorized(true)
-                    .setColor(context.getColor(R.color.colorAccent))
-                    .setSmallIcon(R.drawable.message)
-                    .setContentTitle(context.getString(R.string.app_name))
-                    .setContentText(
-                        context.resources.getQuantityString(
-                            R.plurals.new_messages_summary, ids.size, ids.size
-                        )
-                    )
-                    .setAutoCancel(true)
-                    .setGroup(GROUP)
-                    .setGroupSummary(true)
-                    .setNotificationSilent()
-                    .build()
-            )
+            if (!stillSummary || !stillGrouped) {
+                NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_GROUP)
+            }
         }
     }
 
@@ -312,7 +289,6 @@ class MessageNotificationManager(
         val context = mContext
         val notification = Builder(mContext, conversation.label.toString())
             .setCategory(CATEGORY_MESSAGE)
-            .setGroup(GROUP)
             .setColorized(true)
             .setColor(mContext.getColor(R.color.colorAccent))
             .setSmallIcon(R.drawable.message)
@@ -342,6 +318,6 @@ class MessageNotificationManager(
         if (ContextCompat.checkSelfPermission(mContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             notificationManager.notify(conversation.id, notification.build())
         }
-        syncSummary(mContext, added = conversation.id)
+        removeLegacySummary(mContext)
     }
 }

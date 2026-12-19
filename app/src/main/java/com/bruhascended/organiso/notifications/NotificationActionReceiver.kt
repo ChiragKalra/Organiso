@@ -44,7 +44,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 .setAction(ACTION_CANCEL)
                 .putExtra(EXTRA_NUMBER, sender)
             )
-            MessageNotificationManager.syncSummary(this, removed = id)
+            MessageNotificationManager.removeLegacySummary(this, removed = id)
         }
     }
 
@@ -64,10 +64,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     }
                     close()
                 }
-                // Swiping a message notification away lands here with its id; cancelNotification()
-                // has already synced the summary for every other way a message is cleared.
+                // Swiping a message notification away lands here with its id.
                 val id = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
-                if (id != -1) MessageNotificationManager.syncSummary(mContext, removed = id)
+                if (id != -1) MessageNotificationManager.removeLegacySummary(mContext, removed = id)
             }
             ACTION_COPY -> {
                 val otp = intent.getStringExtra(EXTRA_OTP) ?: return
