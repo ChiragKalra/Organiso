@@ -91,6 +91,16 @@ class MessageNotificationGroupingDeviceTest {
             "flags=0x${Integer.toHexString(it.notification.flags)} isGroup=${it.isGroup}"
     }
 
+    /** Like [waitUntil], but reports whether the condition was met instead of failing. */
+    private fun eventually(timeoutMs: Long, condition: () -> Boolean): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (!condition()) {
+            if (SystemClock.elapsedRealtime() > deadline) return false
+            Thread.sleep(100)
+        }
+        return true
+    }
+
     private fun waitUntil(what: String, timeoutMs: Long = 6000, condition: () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (!condition()) {
@@ -173,7 +183,7 @@ class MessageNotificationGroupingDeviceTest {
      * then has no summary flag left, which is what tells it apart from a live one.
      */
     @Test fun strayConvertedSummaryIsRemovedWhileOlderMessagesRemain() {
-        assumeTrue("Android 16 bundles notifications itself", Build.VERSION.SDK_INT >= 36)
+        assumeTrue("Android bundles notifications itself from Android 16", Build.VERSION.SDK_INT >= 36)
         fun legacyMessage(number: String) = NotificationManagerCompat.from(context).notify(
             id(number),
             NotificationCompat.Builder(context, "2")
@@ -184,18 +194,19 @@ class MessageNotificationGroupingDeviceTest {
         )
         legacyMessage(senders[0]); Thread.sleep(4000)
         legacyMessage(senders[1])
-        // Android bundles the two messages itself a few seconds after the second one.
-        waitUntil("Android to bundle the two messages", 15000) {
+        // Android 16 bundles the two messages itself a few seconds after the second one. Not
+        // every Android version or device does; without that the stray state cannot arise.
+        assumeTrue("Android did not regroup the app's notifications [${state()}]", eventually(15000) {
             active().filter { it.groupKey.contains("Aggregate") && it.id in senders.take(2).map { n -> id(n) } }.size == 2
-        }
+        })
         legacyMessage(senders[2]); Thread.sleep(1500)
         postLegacySummary()
         waitUntil("the summary") { legacySummaryPresent() }
         manager.cancel(id(senders[2]))
-        waitUntil("Android to turn the orphaned summary into an ordinary row") {
+        assumeTrue("Android did not demote the orphaned summary [${state()}]", eventually(10000) {
             active().firstOrNull { it.id == NOTIFICATION_ID_GROUP }
                 ?.let { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 } == true
-        }
+        })
         MessageNotificationManager.removeLegacySummary(context)
         waitUntil("the stray row to go") { !legacySummaryPresent() }
         Thread.sleep(1500)
