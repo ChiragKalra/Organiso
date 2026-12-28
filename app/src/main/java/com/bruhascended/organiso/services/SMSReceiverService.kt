@@ -40,17 +40,19 @@ class SMSReceiverService: Service() {
     private val mContext: Context = this
 
     private fun handleMessage(smm: SMSManager, mnm: MessageNotificationManager, number: String, value: String) {
-        val activeNumber = ConversationActivity.activeConversationNumber
-        val db = if (activeNumber == number) null else MessageDbFactory(mContext).of(number)
-        val dao = ConversationActivity.activeConversationDao ?: db?.manager()!!
+        // Only the open conversation is written through its own database instance, so that it
+        // refreshes; a message for anyone else goes to that sender's database.
+        val openDao = ConversationActivity.activeConversationDao
+            .takeIf { ConversationActivity.activeConversationNumber == number }
+        val db = if (openDao == null) MessageDbFactory(mContext).of(number) else null
+        val dao = openDao ?: db!!.manager()
 
-        val res = smm.putMessage(
-            number, value, dao, activeNumber == number
-        )
-        if (activeNumber != number) {
+        val res = smm.putMessage(number, value, dao, openDao != null)
+        if (openDao == null) {
             mnm.sendSmsNotification(res)
         }
         db?.close()
+        PaymentOtpCleaner(mContext).onMessageReceived(res.first)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

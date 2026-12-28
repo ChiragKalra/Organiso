@@ -39,8 +39,9 @@ class OtpNotificationManager (
             val sender = inputData.getString(EXTRA_NUMBER)!!
             val id = inputData.getInt(EXTRA_NOTIFICATION_ID, 0)
 
+            // Gone already if the OTP was the only message and has since been deleted.
             val conversation = MainDaoProvider(mContext)
-                .getMainDaos()[LABEL_TRANSACTIONS].findByNumber(sender)!!
+                .getMainDaos()[LABEL_TRANSACTIONS].findByNumber(sender) ?: return Result.success()
 
             mContext.sendBroadcast(
                 Intent(mContext, NotificationActionReceiver::class.java)
@@ -135,6 +136,7 @@ class OtpNotificationManager (
                 .setColor(mContext.getColor(R.color.colorAccent))
                 .setExtras(Bundle().apply {
                     putBoolean(EXTRA_IS_OTP, true)
+                    message.id?.let { putInt(EXTRA_MESSAGE_ID, it) }
                 })
                 .setContentIntent(contentPI)
                 .build()

@@ -83,16 +83,19 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     intent.getStringExtra(EXTRA_CONVERSATION_JSON).toConversation()
                 val messageId = intent.getIntExtra(EXTRA_MESSAGE_ID, 0)
                 MessageDbFactory(mContext).of(conversation.number).apply {
-                    manager().delete(mContext, manager().getById(messageId)!!)
-                    val last = manager().loadLastSync()
-                    if (last == null) {
-                        MainDaoProvider(mContext).getMainDaos()[conversation.label]
-                            .delete(conversation)
-                    } else {
-                        conversation.apply {
-                            read = true
-                            time = last.time
-                            MainDaoProvider(mContext).getMainDaos()[label].insert(this)
+                    // Already gone if it was deleted in the app or after its payment.
+                    manager().getById(messageId)?.let { message ->
+                        manager().delete(mContext, message)
+                        val last = manager().loadLastSync()
+                        if (last == null) {
+                            MainDaoProvider(mContext).getMainDaos()[conversation.label]
+                                .delete(conversation)
+                        } else {
+                            conversation.apply {
+                                read = true
+                                time = last.time
+                                MainDaoProvider(mContext).getMainDaos()[label].insert(this)
+                            }
                         }
                     }
                     close()

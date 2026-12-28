@@ -115,7 +115,8 @@ fun getOtp(message: String): String? {
     }
     var otp = otps.first().groups.first()!!.value
     var otpIndex = content.indexOf(otp)
-    if (otpIndex - content.indexOf(".") == 1) {
+    val dotIndex = content.indexOf(".")
+    if (dotIndex != -1 && otpIndex - dotIndex == 1) {
         if (otps.size == 1) {
             return null
         } else {
