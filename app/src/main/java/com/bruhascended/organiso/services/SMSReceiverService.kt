@@ -52,6 +52,7 @@ class SMSReceiverService: Service() {
             mnm.sendSmsNotification(res)
         }
         db?.close()
+        PaymentOtpCleaner(mContext).onMessageReceived(res.first)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

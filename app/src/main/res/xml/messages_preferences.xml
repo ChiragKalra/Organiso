@@ -30,6 +30,13 @@
             app:allowDividerBelow="false"
             app:summaryOn="@string/otp_auto_delete_after"
             app:title="@string/auto_delete_otp"/>
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:icon="@drawable/ic_themed_delete"
+            app:key="delete_otp_after_payment"
+            app:allowDividerBelow="false"
+            app:summary="@string/delete_otp_after_payment_summary"
+            app:title="@string/delete_otp_after_payment"/>
     </PreferenceCategory>
 
     <PreferenceCategory
