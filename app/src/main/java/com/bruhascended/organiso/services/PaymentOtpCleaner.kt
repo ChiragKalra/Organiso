@@ -13,7 +13,7 @@ import com.bruhascended.core.db.Message
 import com.bruhascended.core.db.MessageDao
 import com.bruhascended.core.db.MessageDbFactory
 import com.bruhascended.core.model.getPayment
-import com.bruhascended.core.model.wasAuthorisedBy
+import com.bruhascended.core.model.usedOtps
 import com.bruhascended.organiso.ConversationActivity
 
 /** Deletes the OTP a payment used once a message confirms the payment, if the user opted in. */
@@ -26,46 +26,45 @@ class PaymentOtpCleaner(private val mContext: Context) {
         val payment = getPayment(message.text) ?: return
 
         // Banks often send OTPs and alerts from different senders, so look across all of them.
-        val used = ArrayList<Pair<Int, String>>()
+        val recent = ArrayList<Received>()
         mContext.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
             arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY),
             "${Telephony.Sms.DATE} BETWEEN ? AND ?",
             arrayOf((message.time - OTP_WINDOW_MS).toString(), System.currentTimeMillis().toString()),
-            null
+            "${Telephony.Sms.DATE} DESC"
         )?.use {
             while (it.moveToNext()) {
                 val address = it.getString(1) ?: continue
                 val body = it.getString(2) ?: continue
-                if (it.getInt(0) != message.id && payment.wasAuthorisedBy(body)) used.add(it.getInt(0) to address)
+                if (it.getInt(0) != message.id) recent.add(Received(it.getInt(0), address, body))
             }
         }
+        val used = payment.usedOtps(recent) { it.body }
         if (used.isEmpty()) return
 
         val contacts = ContactsManager(mContext)
-        used.forEach { (id, address) ->
-            deleteOtp(contacts.getClean(address), id)
-            cancelOtpNotification(id)
+        used.forEach {
+            if (deleteOtp(contacts.getClean(it.address), it)) cancelOtpNotification(it.id)
         }
     }
 
-    private fun deleteOtp(number: String, id: Int) {
+    private fun deleteOtp(number: String, received: Received): Boolean {
         // An open conversation only refreshes when changed through its own database instance.
         val openDao = ConversationActivity.activeConversationDao
             .takeIf { ConversationActivity.activeConversationNumber == number }
-        if (openDao != null) return deleteOtp(openDao, number, id)
-        MessageDbFactory(mContext).of(number).apply {
-            deleteOtp(manager(), number, id)
-            close()
-        }
+        if (openDao != null) return deleteOtp(openDao, number, received)
+        val db = MessageDbFactory(mContext).of(number)
+        return deleteOtp(db.manager(), number, received).also { db.close() }
     }
 
-    private fun deleteOtp(dao: MessageDao, number: String, id: Int) {
-        val otp = dao.getById(id) ?: return
+    private fun deleteOtp(dao: MessageDao, number: String, received: Received): Boolean {
+        // MMS share this table with ids of their own, so make sure it is the same message.
+        val otp = dao.getById(received.id)?.takeIf { it.text == received.body } ?: return false
         dao.delete(mContext, otp)
 
         val mainDaos = MainDaoProvider(mContext).getMainDaos()
-        val conversation = mainDaos.firstNotNullOfOrNull { it.findByNumber(number) } ?: return
+        val conversation = mainDaos.firstNotNullOfOrNull { it.findByNumber(number) } ?: return true
         val last = dao.loadLastSync()
         if (last == null) {
             mainDaos[conversation.label].delete(conversation)
@@ -75,6 +74,7 @@ class PaymentOtpCleaner(private val mContext: Context) {
             conversation.read = true
             mainDaos[conversation.label].insert(conversation)
         }
+        return true
     }
 
     private fun cancelOtpNotification(messageId: Int) {
@@ -84,6 +84,8 @@ class PaymentOtpCleaner(private val mContext: Context) {
             extras.getBoolean(EXTRA_IS_OTP, false) && extras.getInt(EXTRA_MESSAGE_ID, -1) == messageId
         }.forEach { manager.cancel(it.tag, it.id) }
     }
+
+    private class Received(val id: Int, val address: String, val body: String)
 
     private companion object {
         // OTPs last about 10 minutes; the rest allows for a slow payment alert.
