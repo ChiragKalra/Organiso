@@ -59,6 +59,13 @@ class PaymentOtpTest {
             "Rs 775 was sent to you by TESTPERSON",
             "Rs.775.00 credited to your A/c XX1234. Sent by TESTPERSON",
             "TESTPERSON paid you Rs.775",
+            "Pay Rs.775 before 25-03-25 to avoid being charged a late fee",
+            "TESTPERSON sent Rs 775 to your wallet",
+            "Dividend of Rs.775 paid to your bank account XX1234",
+            "Your payment of Rs.775 is being processed. You will be notified once it is completed",
+            "Txn of Rs.775 on card XX1234 blocked for your safety. Not charged",
+            "Rs.775 debited from A/c XX1234 has been credited back",
+            "Mandate for payment of Rs.649 to TESTFLIX created successfully",
             "482913 is the OTP for INR 775.00 at TESTSTORE. The transaction is completed once you enter it",
             "Hey, are you coming tonight?"
         ).forEach { assertNull(it, getPayment(it)) }
@@ -72,7 +79,10 @@ class PaymentOtpTest {
             "482913 is the OTP for your payment of Rs.775 to TESTSTORE",
             "482913 is SECRET OTP for txn of INR 775.00 on TESTBANK card ending 9436 at TESTSTORE. Do not share with anyone",
             "One Time Password is 482913 for your purchase of Rs 775.00 on card X9436",
-            "Your OTP: 482913. Txn of Rs.775.00 at TESTSTORE. It will be debited from A/c XX9436"
+            "Your OTP: 482913. Txn of Rs.775.00 at TESTSTORE. It will be debited from A/c XX9436",
+            "One Time Password (OTP) for your payment of Rs.775.00 at TESTSTORE is 482913",
+            "OTP for online purchase of Rs. 775 at TESTSTORE thru Debit Card 6074*****36 is 482913",
+            "482913 is your OTP to pay Rs 775 to TESTSTORE. Sent to your registered mobile"
         ).forEach { assertTrue(it, payment(spent).wasAuthorisedBy(it)) }
     }
 
@@ -98,6 +108,16 @@ class PaymentOtpTest {
             "bro send me the code 482913 pls, will pay you Rs.775 tomorrow",
             "Rs.775.00 debited from A/c XX9436 on 12-03-25. Ref 482913. Never share OTP/PIN with anyone",
             "Rs.775 recharge done for mobile number 9000000000 on 12-03-25",
+            "INR 775.00 credited to A/c XX9436 on 12-Mar-25 by NEFT. Avl Bal INR 152340. Never share OTP/CVV with anyone",
+            "Refund of Rs.775.00 for your txn at TESTSTORE is processed to card XX9436. Ref 482913. We never ask for OTP",
+            "Your txn of Rs.775.00 on card XX9436 at TESTSTORE was declined: wrong OTP entered. Ref 482913",
+            "Your TESTTELCO bill of Rs.775.00 for account 482913 is generated. Pay via app. We never ask for OTP",
+            "Cheque 482913 of Rs.775.00 on a/c XX9436 presented for clearing today. Never share OTP/PIN",
+            "Thank you for using card XX9436 for Rs.775.00 at TESTSTORE. Auth code 482913. Never share OTP",
+            "Share OTP 482913 with our executive to receive your shipment. Pay Rs.775 by UPI or cash",
+            "Your OTP for the appointment is 482913. Consultation fee Rs.775, pay at the clinic by UPI",
+            "OTP 482913 to convert your txn of Rs.775.00 on card XX9436 to EMI",
+            "OTP 482913 to cancel your transaction of Rs.775.00 at TESTSTORE",
             "INR 775.00 spent on IndusInd Card XX9436 at TESTSTORE",
             "Your bill of INR 775.00 for card XX9436 is ready"
         ).forEach { assertFalse(it, payment(spent).wasAuthorisedBy(it)) }
@@ -108,6 +128,23 @@ class PaymentOtpTest {
         assertEquals(listOf(otps[1]), payment(spent).usedOtps(otps) { it })
         assertEquals(listOf(otps[0]), payment(spent).usedOtps(listOf("Hello", otps[0], "Bye")) { it })
         assertEquals(emptyList<String>(), payment(spent).usedOtps(listOf("Hello", "Bye")) { it })
+        // The receipt for a payment whose alert already came must not take the next one's OTP.
+        assertEquals(emptyList<String>(), payment(spent).usedOtps(listOf(otps[0], spent)) { it })
+    }
+
+    @Test fun aDebitCardAlertMayNameTheAccountInstead() {
+        val alert = payment("A/c XX1234 debited INR 775.00 on 12-03-25 thru POS at TESTSTORE")
+        assertTrue(alert.wasAuthorisedBy("482913 is your OTP for txn of INR 775.00 on card ending 5678"))
+        assertFalse(alert.wasAuthorisedBy("482913 is your OTP for transfer of INR 775.00 from A/c XX5678"))
+    }
+
+    @Test(timeout = 2000) fun craftedLongMessagesAreCheap() {
+        listOf(
+            "Rs.5 debited " + "x".repeat(500) + " ".repeat(480),
+            "Rs.5 debited " + "rs " .repeat(320), "Rs.5 debited rs" + " ".repeat(970),
+            "txn ".repeat(240) + "Rs.5", "OTP for ".repeat(120) + "is 48291",
+            "Rs.5 debited " + "x".repeat(20_000) + " ".repeat(20_000)
+        ).forEach { getPayment(it); payment(spent).wasAuthorisedBy(it) }
     }
 
     @Test fun aNumberIsNotAnOtpJustBecauseTheMessageSaysNumber() {

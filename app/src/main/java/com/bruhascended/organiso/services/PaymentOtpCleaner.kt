@@ -45,29 +45,26 @@ class PaymentOtpCleaner(private val mContext: Context) {
 
         val contacts = ContactsManager(mContext)
         used.forEach {
-            deleteOtp(contacts.getClean(it.address), it)
-            cancelOtpNotification(it.id)
+            if (deleteOtp(contacts.getClean(it.address), it)) cancelOtpNotification(it.id)
         }
     }
 
-    private fun deleteOtp(number: String, received: Received) {
+    private fun deleteOtp(number: String, received: Received): Boolean {
         // An open conversation only refreshes when changed through its own database instance.
         val openDao = ConversationActivity.activeConversationDao
             .takeIf { ConversationActivity.activeConversationNumber == number }
         if (openDao != null) return deleteOtp(openDao, number, received)
-        MessageDbFactory(mContext).of(number).apply {
-            deleteOtp(manager(), number, received)
-            close()
-        }
+        val db = MessageDbFactory(mContext).of(number)
+        return deleteOtp(db.manager(), number, received).also { db.close() }
     }
 
-    private fun deleteOtp(dao: MessageDao, number: String, received: Received) {
+    private fun deleteOtp(dao: MessageDao, number: String, received: Received): Boolean {
         // MMS share this table with ids of their own, so make sure it is the same message.
-        val otp = dao.getById(received.id)?.takeIf { it.text == received.body } ?: return
+        val otp = dao.getById(received.id)?.takeIf { it.text == received.body } ?: return false
         dao.delete(mContext, otp)
 
         val mainDaos = MainDaoProvider(mContext).getMainDaos()
-        val conversation = mainDaos.firstNotNullOfOrNull { it.findByNumber(number) } ?: return
+        val conversation = mainDaos.firstNotNullOfOrNull { it.findByNumber(number) } ?: return true
         val last = dao.loadLastSync()
         if (last == null) {
             mainDaos[conversation.label].delete(conversation)
@@ -77,6 +74,7 @@ class PaymentOtpCleaner(private val mContext: Context) {
             conversation.read = true
             mainDaos[conversation.label].insert(conversation)
         }
+        return true
     }
 
     private fun cancelOtpNotification(messageId: Int) {
