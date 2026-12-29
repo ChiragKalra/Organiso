@@ -145,7 +145,7 @@ fun getOtp(message: String): String? {
         if (numberIndex != -1) {
             numberPairs.forEach {
                 val ind = indexOf(it)
-                if (ind != 1 &&
+                if (ind != -1 &&
                     (abs(otpIndex-ind) < maxSepAllowed ||
                         abs(otpIndex-numberIndex) < maxSepAllowed)
                 ) {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.telephony.SmsMessage
+import android.util.Log
 import androidx.preference.PreferenceManager
 import com.bruhascended.core.constants.EVENT_CONVERSATION_ORGANISED
 import com.bruhascended.core.constants.KEY_RESUME_DATE
@@ -52,7 +53,9 @@ class SMSReceiverService: Service() {
             mnm.sendSmsNotification(res)
         }
         db?.close()
-        PaymentOtpCleaner(mContext).onMessageReceived(res.first)
+        // The message is safely stored by now; tidying up must not stop the rest being received.
+        runCatching { PaymentOtpCleaner(mContext).onMessageReceived(res.first) }
+            .onFailure { Log.e("SMSReceiverService", "Could not delete a used OTP", it) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
