@@ -41,6 +41,7 @@ class PaymentOtpDeviceTest {
     private val senders = arrayOf(otpSender, loginSender, bankSender)
 
     private val paymentOtp = "482913 is your OTP for transaction of INR 775.00 at TESTSTORE on card ending 9436"
+    private val voucher = "Your TESTSHOP e-gift voucher worth Rs.775: card no 6001220012345678, PIN 482913. Never share OTP"
     private val loginOtp = "731642 is your OTP to log in to TESTAPP"
     private val paid = "INR 775.00 spent on IndusInd Card XX9436 at TESTSTORE. Avl Lmt INR 41,200.00"
 
@@ -118,6 +119,10 @@ class PaymentOtpDeviceTest {
     private fun otpNotifications() =
         notifications.activeNotifications.count { it.notification.extras.getBoolean(EXTRA_IS_OTP) }
 
+    private fun lastId(sender: String) = MessageDbFactory(context).of(sender).run {
+        manager().loadLastSync()!!.id!!.also { close() }
+    }
+
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + 10_000
         while (!condition()) {
@@ -143,13 +148,20 @@ class PaymentOtpDeviceTest {
         receive(loginSender, loginOtp)
         waitUntil("both OTP notifications") { otpNotifications() == 2 }
 
+        receive(loginSender, voucher) // its PIN is offered for copying like an OTP
+        waitUntil("the voucher's notification") { otpNotifications() == 3 }
+        val otpId = lastId(otpSender)
+
         receive(bankSender, paid)
         waitUntil("the payment OTP to go") { stored(otpSender).isEmpty() && conversation(otpSender) == null }
-        waitUntil("its notification to go") { otpNotifications() == 1 }
+        waitUntil("its notification to go") {
+            notifications.activeNotifications.none { it.notification.extras.getInt(EXTRA_MESSAGE_ID, -1) == otpId }
+        }
+        assertEquals("The others keep theirs", 2, otpNotifications())
 
         assertEquals(emptyList<String>(), inApp(otpSender))
-        assertEquals(listOf(loginOtp), stored(loginSender))
-        assertEquals(listOf(loginOtp), inApp(loginSender))
+        assertEquals(setOf(loginOtp, voucher), stored(loginSender).toSet())
+        assertEquals(setOf(loginOtp, voucher), inApp(loginSender).toSet())
         assertEquals(listOf(paid), stored(bankSender))
         assertEquals(listOf(paid), inApp(bankSender))
     }
@@ -175,7 +187,7 @@ class PaymentOtpDeviceTest {
     @Test fun deletingAnOtpThatIsAlreadyGoneIsHarmless() {
         receive(otpSender, paymentOtp)
         val conversation = conversation(otpSender)!!
-        val id = MessageDbFactory(context).of(otpSender).run { manager().loadLastSync()!!.id!!.also { close() } }
+        val id = lastId(otpSender)
         receive(bankSender, paid)
         waitUntil("the OTP to go") { conversation(otpSender) == null }
 
