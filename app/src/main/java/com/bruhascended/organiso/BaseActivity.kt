@@ -37,8 +37,14 @@ abstract class BaseActivity : AppCompatActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             statusBarInset = systemBars.top
-            val bottomInset = (systemBars.bottom -
-                (bottomInsetReductionDp * resources.displayMetrics.density).toInt()).coerceAtLeast(0)
+            // Edge-to-edge windows are not resized for the keyboard, so keep the composer
+            // and other bottom inputs above the IME ourselves.
+            val imeBottom = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val bottomInset = maxOf(
+                imeBottom,
+                (systemBars.bottom -
+                    (bottomInsetReductionDp * resources.displayMetrics.density).toInt()).coerceAtLeast(0)
+            )
             view.setPadding(
                 initialPadding.left + systemBars.left,
                 initialPadding.top + systemBars.top,

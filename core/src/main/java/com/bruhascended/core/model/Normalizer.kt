@@ -84,7 +84,7 @@ fun trimUrls(message: String): Pair<String, Float> {
 fun stem(message: String): String {
     var newMessage = Regex("[\\-.']+").replace(message, "")  // no space
     newMessage = Regex("[/,:;_!<>()&^*#@+]+").replace(newMessage, " ") // added space
-    return  newMessage.toLowerCase(Locale.ROOT)
+    return  newMessage.lowercase(Locale.ROOT)
 }
 
 // changes long time to [0,1] ([day, night])
@@ -106,7 +106,7 @@ fun removeHiddenNumbers (message: String): Pair<String, Float> {
 fun getOtp(message: String): String? {
     val maxSepAllowed = 150
     val sepRegex = Regex("(?<=\\d)[\\s\\-](?=\\d)")
-    val content = removeHiddenNumbers(removeDecimals(message).first).first.toLowerCase(Locale.ROOT).replace(sepRegex, "")
+    val content = removeHiddenNumbers(removeDecimals(message).first).first.lowercase(Locale.ROOT).replace(sepRegex, "")
     val otpRegex = Regex("\\b\\d{6}\\b")
     val otps = otpRegex.findAll(content).toList()
 
@@ -115,7 +115,8 @@ fun getOtp(message: String): String? {
     }
     var otp = otps.first().groups.first()!!.value
     var otpIndex = content.indexOf(otp)
-    if (otpIndex - content.indexOf(".") == 1) {
+    val dotIndex = content.indexOf(".")
+    if (dotIndex != -1 && otpIndex - dotIndex == 1) {
         if (otps.size == 1) {
             return null
         } else {
@@ -144,7 +145,7 @@ fun getOtp(message: String): String? {
         if (numberIndex != -1) {
             numberPairs.forEach {
                 val ind = indexOf(it)
-                if (ind != 1 &&
+                if (ind != -1 &&
                     (abs(otpIndex-ind) < maxSepAllowed ||
                         abs(otpIndex-numberIndex) < maxSepAllowed)
                 ) {

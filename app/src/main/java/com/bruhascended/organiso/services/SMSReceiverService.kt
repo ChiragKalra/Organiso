@@ -4,12 +4,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
-import android.provider.Telephony
 import android.telephony.SmsMessage
+import android.util.Log
 import androidx.preference.PreferenceManager
 import com.bruhascended.core.constants.EVENT_CONVERSATION_ORGANISED
 import com.bruhascended.core.constants.KEY_RESUME_DATE
 import com.bruhascended.core.constants.PARAM_BACKGROUND
+import com.bruhascended.core.constants.isDefaultSmsApp
 import com.bruhascended.core.data.ContactsManager
 import com.bruhascended.core.data.SMSManager
 import com.bruhascended.core.db.MessageDao
@@ -40,17 +41,21 @@ class SMSReceiverService: Service() {
     private val mContext: Context = this
 
     private fun handleMessage(smm: SMSManager, mnm: MessageNotificationManager, number: String, value: String) {
-        val activeNumber = ConversationActivity.activeConversationNumber
-        val db = if (activeNumber == number) null else MessageDbFactory(mContext).of(number)
-        val dao = ConversationActivity.activeConversationDao ?: db?.manager()!!
+        // Only the open conversation is written through its own database instance, so that it
+        // refreshes; a message for anyone else goes to that sender's database.
+        val openDao = ConversationActivity.activeConversationDao
+            .takeIf { ConversationActivity.activeConversationNumber == number }
+        val db = if (openDao == null) MessageDbFactory(mContext).of(number) else null
+        val dao = openDao ?: db!!.manager()
 
-        val res = smm.putMessage(
-            number, value, dao, activeNumber == number
-        )
-        if (activeNumber != number) {
+        val res = smm.putMessage(number, value, dao, openDao != null)
+        if (openDao == null) {
             mnm.sendSmsNotification(res)
         }
         db?.close()
+        // The message is safely stored by now; tidying up must not stop the rest being received.
+        runCatching { PaymentOtpCleaner(mContext).onMessageReceived(res.first) }
+            .onFailure { Log.e("SMSReceiverService", "Could not delete a used OTP", it) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -61,7 +66,7 @@ class SMSReceiverService: Service() {
         AnalyticsLogger(mContext).log(EVENT_CONVERSATION_ORGANISED, PARAM_BACKGROUND)
 
         if (intent.action == "android.provider.Telephony.SMS_RECEIVED") {
-            if (mContext.packageName != Telephony.Sms.getDefaultSmsPackage(mContext)) {
+            if (!mContext.isDefaultSmsApp()) {
                 SMSManager(mContext).updateSync()
             }
             return super.onStartCommand(intent, flags, startId)

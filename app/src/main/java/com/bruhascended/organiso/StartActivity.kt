@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.os.PowerManager
-import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import android.text.Spannable
@@ -26,7 +25,6 @@ import com.bruhascended.organiso.analytics.AnalyticsLogger
 import com.bruhascended.organiso.common.requestDefaultApp
 import com.bruhascended.organiso.notifications.ChannelManager
 import com.bruhascended.organiso.ui.start.PolicyActivity
-import kotlinx.android.synthetic.main.activity_start.*
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -48,6 +46,17 @@ import kotlin.math.roundToInt
 
 class StartActivity : BaseActivity() {
 
+    // Replaces kotlin-android-extensions synthetics (removed in Kotlin 1.8+).
+    private val progressBar get() = findViewById<com.mikhaellopez.circularprogressbar.CircularProgressBar>(R.id.progressBar)
+    private val progressText get() = findViewById<android.widget.TextView>(R.id.progressText)
+    private val infoText get() = findViewById<android.widget.TextView>(R.id.infoText)
+    private val etaText get() = findViewById<android.widget.TextView>(R.id.etaText)
+    private val policyScreen get() = findViewById<androidx.constraintlayout.widget.ConstraintLayout>(R.id.policyScreen)
+    private val lateEntry get() = findViewById<android.widget.TextView>(R.id.lateEntry)
+    private val privacy get() = findViewById<android.widget.CheckBox>(R.id.privacy)
+    private val tnc get() = findViewById<android.widget.CheckBox>(R.id.tnc)
+    private val next get() = findViewById<androidx.appcompat.widget.AppCompatButton>(R.id.next)
+
     private val wakeLockTag = "Organiso::Wakelock"
     private val timeout = 10 * 60 * 1000L // stay awake for
 
@@ -59,14 +68,14 @@ class StartActivity : BaseActivity() {
         R.string.done
     )
 
+    // Organiso only uses SMS permissions as the default SMS app, so declining the role
+    // explains why it is needed instead of requesting SMS permissions directly.
     private val onDefaultAppResult = registerForActivityResult(StartActivityForResult()) {
-        if (PackageManager.PERMISSION_DENIED in
-            Array(ARR_PERMS.size) { ActivityCompat.checkSelfPermission(this, ARR_PERMS[it]) }
-        ) {
-            ActivityCompat.requestPermissions(this, ARR_PERMS, 0)
-        } else {
-            acceptTnc()
-        }
+        if (isDefaultSmsApp()) continueSetup() else showDefaultSmsRequired()
+    }
+
+    private val onSettingsResult = registerForActivityResult(StartActivityForResult()) {
+        continueSetup()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,8 +98,9 @@ class StartActivity : BaseActivity() {
         }
 
         // set default sim card slot if dual sim
-        val sm = getSystemService(TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
+        // Null on devices without telephony, which can install the app now that it's optional.
+        val sm = getSystemService(TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+        if (sm != null && ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
             == PackageManager.PERMISSION_GRANTED
         ) {
             val activeSubscriptions = sm.activeSubscriptionInfoList.orEmpty()
@@ -104,8 +114,29 @@ class StartActivity : BaseActivity() {
             }
         }
 
+        continueSetup()
+    }
+
+    /** Telephony is an optional feature, so devices without SMS can install the app. */
+    private fun canBeSmsApp(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            getSystemService(android.app.role.RoleManager::class.java)
+                ?.isRoleAvailable(android.app.role.RoleManager.ROLE_SMS) == true
+        } else {
+            packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+        }
+
+    private fun continueSetup() {
         when {
-            packageName != Telephony.Sms.getDefaultSmsPackage(this) -> {
+            !canBeSmsApp() -> {
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.sms_unsupported_title)
+                    .setMessage(R.string.sms_unsupported_message)
+                    .setCancelable(false)
+                    .setPositiveButton(R.string.exit) { _, _ -> finish() }
+                    .show()
+            }
+            !isDefaultSmsApp() -> {
                 requestDefaultApp(onDefaultAppResult)
             }
             ActivityCompat.checkSelfPermission(
@@ -131,12 +162,45 @@ class StartActivity : BaseActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (grantResults.contains(PackageManager.PERMISSION_DENIED)) {
-            finish()
-            return
+        if (grantResults.isEmpty() || grantResults.contains(PackageManager.PERMISSION_DENIED)) {
+            showSetupRequirement(
+                R.string.contacts_required_title,
+                R.string.contacts_required_message,
+                Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null)
+                )
+            )
         } else {
             acceptTnc()
         }
+    }
+
+    private fun showDefaultSmsRequired() = showSetupRequirement(
+        R.string.default_sms_required_title,
+        R.string.default_sms_required_message,
+        Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+    )
+
+    /**
+     * Explains a setup requirement and lets the user retry, fix it in Settings (needed once
+     * Android stops showing the request after repeated refusals) or leave.
+     */
+    private fun showSetupRequirement(title: Int, message: Int, settingsIntent: Intent) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setCancelable(false)
+            .setPositiveButton(R.string.try_again) { _, _ -> continueSetup() }
+            .setNeutralButton(R.string.settings) { _, _ ->
+                try {
+                    onSettingsResult.launch(settingsIntent)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    continueSetup()
+                }
+            }
+            .setNegativeButton(R.string.exit) { _, _ -> finish() }
+            .show()
     }
 
     private fun acceptTnc() {

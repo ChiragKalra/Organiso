@@ -1,0 +1,18 @@
+plugins {
+    id 'java'
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    // buildSrc is loaded before the root buildscript classpath and wins class lookups, so
+    // these must match the plugin versions in the root build.gradle. Without the Kotlin
+    // plugin here, gradle-api would pull an older kotlin-gradle-plugin-api onto the build.
+    implementation 'com.android.tools.build:gradle-api:9.5.0'
+    implementation 'com.android.tools.build:gradle:9.5.0'
+    implementation 'com.android.tools.build:gradle-kotlin:9.5.0'
+    implementation 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'
+}
